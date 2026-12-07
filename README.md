@@ -18,3 +18,7 @@ Open `index.html` in a browser. The maths is in `logic.js`, and `node test.js` r
 This is a learning and screening tool, not investment advice.
 
 MIT licensed.
+
+
+## Detail mode
+Instrument, ticker, exchange, currency, valuation date, risk rating and analyst notes. A yearly timeline shows estimated past years, the current year and forecast years, with exit prices, present values, and a 12-month target, value at horizon and fair value today.

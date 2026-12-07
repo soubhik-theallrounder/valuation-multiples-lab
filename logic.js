@@ -70,4 +70,41 @@ function impliedMultiples(inp, price) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { SECTORS, equityFromEV, perShare, dcfEV, growthAdjust, range, valueCompany, impliedMultiples };
+
+// Yearly timeline: past years are estimated by back-casting at an assumed historical growth rate,
+// forecast years use the same growth fade as the DCF, constant margins, and net debt reduced by free cash flow.
+function buildTimeline(inp, mult, opts = {}) {
+  const pastYears = opts.pastYears ?? 3, pastGrowth = opts.pastGrowth ?? 10, horizon = Math.max(1, opts.horizon ?? 5);
+  const startYear = opts.startYear ?? new Date().getFullYear();
+  const gF = inp.growth / 100, tg = inp.terminal / 100, wacc = inp.wacc / 100;
+  const adjEv = growthAdjust(mult.evEbitda, inp.growth), adjPe = growthAdjust(mult.pe, inp.growth);
+  const rows = [];
+  for (let k = pastYears; k >= 1; k--) {
+    const f = Math.pow(1 + pastGrowth / 100, -k);
+    rows.push({ year: startYear - k, label: `FY${startYear - k}`, type: "estimated", revenue: inp.revenue * f, ebitda: inp.ebitda * f, netIncome: inp.netIncome * f, fcf: inp.fcf * f, netDebt: NaN, exitPrice: NaN, pePrice: NaN, pvPrice: NaN });
+  }
+  rows.push({ year: startYear, label: `FY${startYear}`, type: "actual", revenue: inp.revenue, ebitda: inp.ebitda, netIncome: inp.netIncome, fcf: inp.fcf, netDebt: inp.netDebt, exitPrice: NaN, pePrice: NaN, pvPrice: NaN });
+  const rev0 = inp.revenue > 0 ? inp.revenue : NaN;
+  const eM = inp.ebitda / rev0, nM = inp.netIncome / rev0, fM = inp.fcf / rev0;
+  let rev = inp.revenue, debt = inp.netDebt;
+  for (let t = 1; t <= horizon; t++) {
+    const g = gF + (tg - gF) * ((t - 1) / Math.max(horizon - 1, 1));
+    rev *= 1 + g;
+    const fcf = rev * fM;
+    debt -= fcf;
+    const ebitda = rev * eM, ni = rev * nM;
+    const exitPrice = perShare(ebitda * adjEv - debt, inp.shares);
+    const pePrice = perShare(ni * adjPe, inp.shares);
+    rows.push({ year: startYear + t, label: `FY${startYear + t}`, type: "forecast", revenue: rev, ebitda, netIncome: ni, fcf, netDebt: debt, exitPrice, pePrice, pvPrice: exitPrice / Math.pow(1 + wacc, t) });
+  }
+  const fut = rows.filter(r => r.type === "forecast");
+  return {
+    rows,
+    target12m: fut[0].pePrice,
+    exitPriceAtHorizon: fut[fut.length - 1].exitPrice,
+    fairValueToday: fut[fut.length - 1].pvPrice,
+    horizon,
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { SECTORS, equityFromEV, perShare, dcfEV, growthAdjust, range, valueCompany, impliedMultiples, buildTimeline };

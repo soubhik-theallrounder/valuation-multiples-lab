@@ -35,4 +35,14 @@ assert.deepStrictEqual(Object.keys(loss.methods), ["EV / Sales"]);
 // implied multiples
 const im = L.impliedMultiples(inp, 100);
 close(im.marketCap, 1000); close(im.ev, 1100); close(im.evEbitda, 4.4); close(im.pe, 1000 / 150);
+// timeline
+const tl = L.buildTimeline(inp, { evEbitda: 16, pe: 25, evSales: 3 }, { pastYears: 3, pastGrowth: 10, horizon: 5, startYear: 2026 });
+assert.strictEqual(tl.rows.length, 3 + 1 + 5);
+assert.strictEqual(tl.rows[0].label, "FY2023"); assert.strictEqual(tl.rows[3].type, "actual");
+const f1r = tl.rows.find(r => r.label === "FY2027");
+close(f1r.netDebt, 100 - f1r.fcf, 1e-6);
+const adjEv = L.growthAdjust(16, 12);
+close(f1r.exitPrice, (f1r.ebitda * adjEv - f1r.netDebt) / 10, 1e-6);
+close(tl.fairValueToday, tl.rows[tl.rows.length - 1].exitPrice / Math.pow(1.12, 5), 1e-6);
+assert(tl.rows[0].revenue < inp.revenue);
 console.log("all valuation tests passed");

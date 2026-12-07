@@ -17,9 +17,24 @@ table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:6px 8px
 .note{color:var(--mut);font-size:.8rem;margin-top:8px}.good{color:var(--good)}.bad{color:var(--bad)}
 footer{max-width:1040px;margin:0 auto;padding:0 22px 40px;color:var(--mut);font-size:.8rem}
 svg text{fill:var(--mut);font-size:11px}
+.wide{grid-column:1/-1}.tl td,.tl th{font-size:.82rem;padding:5px 6px}.tag{display:inline-block;font-size:.72rem;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.tag.est{color:var(--mut)}.tag.fc{color:var(--acc)}.tag.act{color:var(--good)}textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;min-height:70px;box-sizing:border-box}
 </style></head><body>
 <header><h1>Valuation Multiples Lab</h1><p>Enter a company's financials and see what relative valuation and a simple DCF say about its value per share.</p></header>
-<main><div><div class="panel"><h2>Company financials</h2>
+<main><div><div class="panel"><h2>Instrument and details</h2>
+<label>Company name</label><input id="cname" type="text" value="Example Industries Ltd">
+<label>Ticker</label><input id="ticker" type="text" value="EXIN">
+<label>Instrument</label><select id="instrument"><option>Equity share</option><option>Preference share</option><option>ADR / GDR</option><option>Private company stake</option></select>
+<label>Exchange</label><select id="exchange"><option>NSE</option><option>BSE</option><option>NYSE</option><option>NASDAQ</option><option>LSE</option><option>Other / private</option></select>
+<label>Currency</label><select id="currency"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select>
+<label>Valuation date</label><input id="vdate" type="date">
+<label>Last reported financial year</label><input id="fy" type="number" value="2026">
+<label>Forecast horizon, years</label><input id="horizon" type="number" value="5" min="1" max="15">
+<label>Past growth assumed for back-cast, % a year</label><input id="pastGrowth" type="number" value="10">
+<label>Risk rating</label><select id="risk"><option>Low</option><option selected>Medium</option><option>High</option></select>
+<label>Analyst notes</label><textarea id="notes" placeholder="Thesis, key risks, what would change your view"></textarea>
+</div>
+<div class="panel"><h2>Company financials</h2>
 <small class="note">All amounts in the same unit (for example ₹ crore). Shares in the same scale (crore shares) so the result is per share.</small>
 <label>Sector</label><select id="sector"></select>
 <label>Revenue</label><input id="revenue" type="number" value="1000">
@@ -42,7 +57,10 @@ svg text{fill:var(--mut);font-size:11px}
 <label>EV / Sales</label><input id="mSales" type="number" step="0.1">
 <p class="note">Starting values are rough illustrations, not live market data. Replace them with current peer multiples.</p></div></div><div><div class="panel"><h2>Blended value per share</h2><div class="kpis" id="kpis"></div></div>
 <div class="panel"><h2>Valuation range by method</h2><table id="tbl"></table><p class="note">Bars show low to high, the line marks the midpoint (and the market price if you entered one).</p></div>
-<div class="panel"><h2>What the market price implies</h2><table id="impl"></table></div></div></main>
+<div class="panel"><h2>What the market price implies</h2><table id="impl"></table></div><div class="panel wide"><h2>Targets</h2><div class="kpis" id="targets"></div><p class="note" id="targetNote"></p></div>
+<div class="panel wide"><h2>Yearly timeline: past, present and future</h2><div style="overflow-x:auto"><table class="tl" id="timeline"></table></div>
+<p class="note">Past years are estimates, back-cast at the growth rate you set. Future years grow with the DCF fade and keep today's margins. Net debt falls by free cash flow each year. Exit price = (EBITDA × growth-adjusted sector EV/EBITDA − net debt) ÷ shares. Present value discounts that exit price at the WACC.</p></div>
+</div></main>
 <footer>Illustrative tool. Sector multiples are rough starting points you should replace with current peer data. This is not investment advice.</footer>
 <script src="logic.js"></script>
 <script>
@@ -74,5 +92,27 @@ function run(){
   } else $("impl").innerHTML = "<tr><td>Enter a market price to compare.</td></tr>";
 }
 document.querySelectorAll("input").forEach(i => i.oninput = run);
+
+function fmtDate(d){ return d; }
+$("vdate").value = new Date().toISOString().slice(0,10);
+const sel=(id)=>$(id).value;
+function timelineRun(inp, mult){
+  const opts={pastYears:3,pastGrowth:n("pastGrowth"),horizon:Math.max(1,Math.min(15,Math.round(n("horizon")))),startYear:Math.round(n("fy"))};
+  const tl=buildTimeline(inp,mult,opts);
+  const cur=sel("currency");
+  const tag=r=>r.type==="actual"?'<span class="tag act">actual</span>':r.type==="estimated"?'<span class="tag est">estimated</span>':'<span class="tag fc">forecast</span>';
+  $("timeline").innerHTML="<tr><th>Year</th><th>Type</th><th>Revenue</th><th>EBITDA</th><th>Net income</th><th>FCF</th><th>Net debt</th><th>P/E price</th><th>Exit price</th><th>Present value</th></tr>"+
+    tl.rows.map(r=>`<tr><td>${r.label}</td><td>${tag(r)}</td><td>${f(r.revenue)}</td><td>${f(r.ebitda)}</td><td>${f(r.netIncome)}</td><td>${f(r.fcf)}</td><td>${Number.isFinite(r.netDebt)?f(r.netDebt):"n/a"}</td><td>${Number.isFinite(r.pePrice)?f(r.pePrice):"n/a"}</td><td>${Number.isFinite(r.exitPrice)?f(r.exitPrice):"n/a"}</td><td>${Number.isFinite(r.pvPrice)?f(r.pvPrice):"n/a"}</td></tr>`).join("");
+  const price=n("price");
+  const up=(x)=>Number.isFinite(price)&&price>0?` (${((x/price-1)*100>=0?"+":"")}${f((x/price-1)*100)}% vs price)`:"";
+  $("targets").innerHTML=
+   `<div class="kpi"><b>${f(tl.target12m)} ${cur}</b><span>12-month target (P/E, next year)${up(tl.target12m)}</span></div>`+
+   `<div class="kpi"><b>${f(tl.exitPriceAtHorizon)} ${cur}</b><span>Value at year ${tl.horizon} (exit)${up(tl.exitPriceAtHorizon)}</span></div>`+
+   `<div class="kpi"><b>${f(tl.fairValueToday)} ${cur}</b><span>Fair value today (discounted)${up(tl.fairValueToday)}</span></div>`;
+  $("targetNote").textContent=`${$("cname").value} (${$("ticker").value}) · ${sel("instrument")} · ${sel("exchange")} · valued on ${$("vdate").value} · risk ${sel("risk")}. ${$("notes").value?"Notes: "+$("notes").value:""}`;
+}
+
+const _origRun=run; run=function(){ _origRun(); try{ timelineRun({revenue:n("revenue"),ebitda:n("ebitda"),netIncome:n("netIncome"),fcf:n("fcf"),netDebt:n("netDebt"),shares:n("shares"),growth:n("growth"),wacc:n("wacc"),terminal:n("terminal"),years:Math.max(1,Math.round(n("years")))},{evEbitda:n("mEv"),pe:n("mPe"),evSales:n("mSales")}); }catch(e){} };
+document.querySelectorAll("input,select,textarea").forEach(i=>{i.oninput=run;i.onchange=run;});
 loadSector(); run();
 </script></body></html>
