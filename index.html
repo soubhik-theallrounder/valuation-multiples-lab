@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valuation Multiples Lab</title><style>:root{--bg:#f6f7f9;--fg:#171a21;--mut:#5b6270;--acc:#1d5fd1;--card:#fff;--line:#e2e5ea;--good:#13795b;--bad:#b4322f}
+@media(prefers-color-scheme:dark){:root{--bg:#12141a;--fg:#e8eaf0;--mut:#9aa1b0;--acc:#7aa7ff;--card:#1b1e26;--line:#2d313c;--good:#4cc79d;--bad:#ff8782}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:28px 22px 10px;max-width:1040px;margin:0 auto}h1{margin:0 0 4px;font-size:1.6rem}header p{margin:0;color:var(--mut)}
+main{max-width:1040px;margin:0 auto;padding:10px 22px 60px;display:grid;grid-template-columns:320px 1fr;gap:20px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.panel h2{margin:0 0 10px;font-size:.8rem;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 3px}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.kpi b{display:block;font-size:1.25rem}.kpi span{font-size:.8rem;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+.bar{position:relative;height:16px;background:var(--line);border-radius:8px;min-width:140px}.bar i{position:absolute;top:0;height:16px;background:var(--acc);border-radius:8px;opacity:.85}.bar u{position:absolute;top:-3px;width:2px;height:22px;background:var(--fg)}
+.note{color:var(--mut);font-size:.8rem;margin-top:8px}.good{color:var(--good)}.bad{color:var(--bad)}
+footer{max-width:1040px;margin:0 auto;padding:0 22px 40px;color:var(--mut);font-size:.8rem}
+svg text{fill:var(--mut);font-size:11px}
+</style></head><body>
+<header><h1>Valuation Multiples Lab</h1><p>Enter a company's financials and see what relative valuation and a simple DCF say about its value per share.</p></header>
+<main><div><div class="panel"><h2>Company financials</h2>
+<small class="note">All amounts in the same unit (for example ₹ crore). Shares in the same scale (crore shares) so the result is per share.</small>
+<label>Sector</label><select id="sector"></select>
+<label>Revenue</label><input id="revenue" type="number" value="1000">
+<label>EBITDA</label><input id="ebitda" type="number" value="250">
+<label>Net income</label><input id="netIncome" type="number" value="150">
+<label>Free cash flow</label><input id="fcf" type="number" value="120">
+<label>Net debt (negative if net cash)</label><input id="netDebt" type="number" value="100">
+<label>Shares outstanding</label><input id="shares" type="number" value="10">
+<label>Expected growth, % a year</label><input id="growth" type="number" value="14">
+<label>Current market price per share (optional)</label><input id="price" type="number" value="">
+</div>
+<div class="panel"><h2>DCF assumptions</h2>
+<label>Discount rate (WACC), %</label><input id="wacc" type="number" value="12">
+<label>Terminal growth, %</label><input id="terminal" type="number" value="4">
+<label>Explicit forecast years</label><input id="years" type="number" value="7">
+</div>
+<div class="panel"><h2>Sector multiples (editable)</h2>
+<label>EV / EBITDA</label><input id="mEv" type="number" step="0.1">
+<label>P / E</label><input id="mPe" type="number" step="0.1">
+<label>EV / Sales</label><input id="mSales" type="number" step="0.1">
+<p class="note">Starting values are rough illustrations, not live market data. Replace them with current peer multiples.</p></div></div><div><div class="panel"><h2>Blended value per share</h2><div class="kpis" id="kpis"></div></div>
+<div class="panel"><h2>Valuation range by method</h2><table id="tbl"></table><p class="note">Bars show low to high, the line marks the midpoint (and the market price if you entered one).</p></div>
+<div class="panel"><h2>What the market price implies</h2><table id="impl"></table></div></div></main>
+<footer>Illustrative tool. Sector multiples are rough starting points you should replace with current peer data. This is not investment advice.</footer>
+<script src="logic.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const sec = $("sector");
+Object.keys(SECTORS).forEach(k => sec.add(new Option(k, k)));
+function loadSector(){ const s = SECTORS[sec.value]; $("mEv").value = s.evEbitda; $("mPe").value = s.pe; $("mSales").value = s.evSales; }
+sec.onchange = () => { loadSector(); run(); };
+const n = id => parseFloat($(id).value);
+const f = x => Number.isFinite(x) ? x.toLocaleString("en-IN", {maximumFractionDigits: 1}) : "n/a";
+function run(){
+  const inp = {revenue:n("revenue"), ebitda:n("ebitda"), netIncome:n("netIncome"), fcf:n("fcf"), netDebt:n("netDebt"), shares:n("shares"), growth:n("growth"), wacc:n("wacc"), terminal:n("terminal"), years:Math.max(1, Math.round(n("years")))};
+  const mult = {evEbitda:n("mEv"), pe:n("mPe"), evSales:n("mSales")};
+  let v;
+  try { v = valueCompany(inp, mult); } catch(e) { $("kpis").innerHTML = '<span class="bad">'+e.message+'</span>'; return; }
+  const price = n("price");
+  const rows = Object.entries(v.methods);
+  const all = rows.flatMap(([,r]) => [r.low, r.high]).concat(Number.isFinite(price) ? [price] : []);
+  const lo = Math.min(...all, 0), hi = Math.max(...all);
+  const pos = x => ((x - lo) / (hi - lo) * 100);
+  $("tbl").innerHTML = "<tr><th>Method</th><th>Low</th><th>Mid</th><th>High</th><th>Range</th></tr>" + rows.map(([k,r]) =>
+    `<tr><td>${k}</td><td>${f(r.low)}</td><td>${f(r.mid)}</td><td>${f(r.high)}</td><td><div class="bar"><i style="left:${pos(r.low)}%;width:${pos(r.high)-pos(r.low)}%"></i><u style="left:${pos(r.mid)}%"></u>${Number.isFinite(price)?`<u style="left:${pos(price)}%;background:var(--bad)"></u>`:""}</div></td></tr>`).join("");
+  let k = `<div class="kpi"><b>${f(v.blended)}</b><span>Blended midpoint per share</span></div>`;
+  if (Number.isFinite(price)) { const up = (v.blended/price-1)*100; k += `<div class="kpi"><b class="${up>=0?"good":"bad"}">${up>=0?"+":""}${f(up)}%</b><span>vs market price ${f(price)}</span></div>`; }
+  k += `<div class="kpi"><b>${f(v.adjusted.evEbitda)}x</b><span>Growth adjusted EV/EBITDA</span></div><div class="kpi"><b>${f(v.adjusted.pe)}x</b><span>Growth adjusted P/E</span></div>`;
+  $("kpis").innerHTML = k;
+  if (Number.isFinite(price)) { const m = impliedMultiples(inp, price);
+    $("impl").innerHTML = `<tr><th>Metric</th><th>Market implies</th><th>Sector multiple</th></tr><tr><td>Market cap</td><td>${f(m.marketCap)}</td><td></td></tr><tr><td>Enterprise value</td><td>${f(m.ev)}</td><td></td></tr><tr><td>EV / EBITDA</td><td>${f(m.evEbitda)}x</td><td>${f(mult.evEbitda)}x</td></tr><tr><td>P / E</td><td>${f(m.pe)}x</td><td>${f(mult.pe)}x</td></tr><tr><td>EV / Sales</td><td>${f(m.evSales)}x</td><td>${f(mult.evSales)}x</td></tr>`;
+  } else $("impl").innerHTML = "<tr><td>Enter a market price to compare.</td></tr>";
+}
+document.querySelectorAll("input").forEach(i => i.oninput = run);
+loadSector(); run();
+</script></body></html>
